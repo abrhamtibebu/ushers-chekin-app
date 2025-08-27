@@ -7,6 +7,8 @@ import 'package:usher_checkin_app/features/auth/presentation/bloc/auth_bloc.dart
 import 'package:usher_checkin_app/features/auth/presentation/pages/splash_page.dart';
 import 'package:usher_checkin_app/core/routes/app_router.dart';
 
+import 'features/auth/presentation/bloc/auth_event.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   

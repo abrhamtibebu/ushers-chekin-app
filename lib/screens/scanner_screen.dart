@@ -10,6 +10,7 @@ import 'package:usher_checkin_app/models/event.dart';
 import 'package:usher_checkin_app/services/storage_service.dart';
 import 'package:usher_checkin_app/widgets/check_in_result_widget.dart';
 import 'package:usher_checkin_app/widgets/scan_overlay_widget.dart';
+import 'package:collection/collection.dart';
 
 class ScannerScreen extends StatefulWidget {
   const ScannerScreen({super.key});
@@ -88,9 +89,8 @@ class _ScannerScreenState extends State<ScannerScreen>
     final selectedEventId = await StorageService.getSelectedEvent();
     
     if (selectedEventId != null) {
-      final event = eventProvider.events.firstWhere(
+      final event = eventProvider.events.firstWhereOrNull(
         (e) => e.id == selectedEventId,
-        orElse: () => eventProvider.events.isNotEmpty ? eventProvider.events.first : null,
       );
       
       setState(() {
@@ -290,7 +290,8 @@ class _ScannerScreenState extends State<ScannerScreen>
           // Camera view
           MobileScanner(
             controller: _controller,
-            onDetect: _isScanning ? _handleScan : null,
+            onDetect: (_){},
+            // onDetect: _isScanning ? _handleScan : null,
           ),
           
           // Scan overlay

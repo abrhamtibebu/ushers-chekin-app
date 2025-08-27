@@ -6,6 +6,7 @@ import '../../domain/entities/user.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_data_source.dart';
 import '../datasources/auth_local_data_source.dart';
+import '../models/user_model.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   final AuthRemoteDataSource remoteDataSource;
@@ -23,16 +24,16 @@ class AuthRepositoryImpl implements AuthRepository {
     if (await networkInfo.isConnected) {
       try {
         final response = await remoteDataSource.login(email, password);
-        
+
         final token = response['access_token'] as String?;
         final userData = response['user'] as Map<String, dynamic>?;
-        
+
         if (token == null || userData == null) {
           return const Left(ServerFailure(message: 'Invalid response format'));
         }
 
         final userModel = UserModel.fromJson(userData);
-        
+
         // Check if user can check-in (has appropriate role)
         if (!userModel.canCheckIn) {
           return const Left(UnauthorizedFailure(
@@ -57,7 +58,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Either<Failure, Unit>> logout() async {
     try {
       final token = await localDataSource.getToken();
-      
+
       if (token != null && await networkInfo.isConnected) {
         try {
           await remoteDataSource.logout(token);
@@ -65,10 +66,10 @@ class AuthRepositoryImpl implements AuthRepository {
           // Continue with logout even if server request fails
         }
       }
-      
+
       // Clear local data
       await localDataSource.clearAll();
-      
+
       return const Right(unit);
     } on AppException catch (e) {
       return Left(_mapExceptionToFailure(e));
@@ -79,9 +80,10 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Either<Failure, User>> getCurrentUser() async {
     try {
       final token = await localDataSource.getToken();
-      
+
       if (token == null) {
-        return const Left(UnauthorizedFailure(message: 'No authentication token'));
+        return const Left(
+            UnauthorizedFailure(message: 'No authentication token'));
       }
 
       if (await networkInfo.isConnected) {
@@ -95,12 +97,12 @@ class AuthRepositoryImpl implements AuthRepository {
             await localDataSource.clearAll();
             return Left(_mapExceptionToFailure(e));
           }
-          
+
           final cachedUser = await localDataSource.getCachedUser();
           if (cachedUser != null) {
             return Right(cachedUser.toEntity());
           }
-          
+
           return Left(_mapExceptionToFailure(e));
         }
       } else {
@@ -121,7 +123,7 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       final token = await localDataSource.getToken();
       final cachedUser = await localDataSource.getCachedUser();
-      
+
       if (token != null && cachedUser != null) {
         // Verify token is still valid if connected
         if (await networkInfo.isConnected) {
