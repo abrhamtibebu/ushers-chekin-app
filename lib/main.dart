@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:usher_checkin_app/providers/auth_provider.dart';
-import 'package:usher_checkin_app/providers/checkin_provider.dart';
-import 'package:usher_checkin_app/providers/event_provider.dart';
-import 'package:usher_checkin_app/screens/splash_screen.dart';
-import 'package:usher_checkin_app/screens/login_screen.dart';
-import 'package:usher_checkin_app/screens/dashboard_screen.dart';
-import 'package:usher_checkin_app/screens/scanner_screen.dart';
-import 'package:usher_checkin_app/services/api_service.dart';
-import 'package:usher_checkin_app/services/storage_service.dart';
-import 'package:usher_checkin_app/utils/app_theme.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:usher_checkin_app/core/di/injection_container.dart';
+import 'package:usher_checkin_app/core/theme/app_theme.dart';
+import 'package:usher_checkin_app/core/utils/bloc_observer.dart';
+import 'package:usher_checkin_app/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:usher_checkin_app/features/auth/presentation/pages/splash_page.dart';
+import 'package:usher_checkin_app/core/routes/app_router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  // Initialize services
-  await StorageService.init();
-  await ApiService.init();
+  // Initialize dependency injection
+  await configureDependencies();
+  
+  // Set up BLoC observer for debugging
+  Bloc.observer = AppBlocObserver();
   
   runApp(const UsherCheckInApp());
 }
@@ -26,24 +24,19 @@ class UsherCheckInApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
+    return MultiBlocProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => EventProvider()),
-        ChangeNotifierProvider(create: (_) => CheckInProvider()),
+        BlocProvider<AuthBloc>(
+          create: (context) => getIt<AuthBloc>()..add(const AuthEvent.checkAuthStatus()),
+        ),
       ],
       child: MaterialApp(
         title: 'Usher Check-In',
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
         themeMode: ThemeMode.system,
-        initialRoute: '/',
-        routes: {
-          '/': (context) => const SplashScreen(),
-          '/login': (context) => const LoginScreen(),
-          '/dashboard': (context) => const DashboardScreen(),
-          '/scanner': (context) => const ScannerScreen(),
-        },
+        onGenerateRoute: AppRouter.generateRoute,
+        home: const SplashPage(),
         debugShowCheckedModeBanner: false,
       ),
     );
