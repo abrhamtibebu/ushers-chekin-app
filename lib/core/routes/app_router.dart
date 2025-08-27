@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../di/injection_container.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
+import '../../features/events/presentation/bloc/events_bloc.dart';
+import '../../features/events/presentation/bloc/events_event.dart';
 import '../../core/theme/app_theme.dart';
 
 class AppRouter {
@@ -23,7 +27,11 @@ class AppRouter {
 
       case dashboard:
         return MaterialPageRoute(
-          builder: (_) => const DashboardPage(),
+          builder: (_) => BlocProvider<EventsBloc>(
+            create: (context) => getIt<EventsBloc>()
+              ..add(const EventsEvent.loadUsherEvents()),
+            child: const DashboardPage(),
+          ),
         );
 
       case scanner:
@@ -54,6 +62,13 @@ class DashboardPage extends StatelessWidget {
         title: const Text('Dashboard'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              context.read<EventsBloc>().add(const EventsEvent.refreshEvents());
+            },
+            tooltip: 'Refresh',
+          ),
+          IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
               Navigator.of(context).pushReplacementNamed('/login');
@@ -62,12 +77,43 @@ class DashboardPage extends StatelessWidget {
           ),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      body: BlocBuilder<EventsBloc, EventsState>(
+        builder: (context, state) {
+          return state.when(
+            initial: () => const Center(child: Text('Initializing...')),
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (message) => Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline, size: 64, color: AppTheme.errorRed),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Error loading events',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    message,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () {
+                      context.read<EventsBloc>().add(const EventsEvent.loadUsherEvents());
+                    },
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+            loaded: (events, selectedEvent, attendees) => SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               // Welcome Section
               Container(
                 width: double.infinity,
@@ -154,55 +200,55 @@ class DashboardPage extends StatelessWidget {
 
               const SizedBox(height: 16),
 
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      'Active Events',
-                      '3',
-                      Icons.event,
-                      AppTheme.primaryBlue,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      'Today\'s Check-ins',
-                      '127',
-                      Icons.check_circle,
-                      AppTheme.successGreen,
-                    ),
-                  ),
-                ],
-              ),
+                             Row(
+                 children: [
+                   Expanded(
+                     child: _buildStatCard(
+                       context,
+                       'Active Events',
+                       '${events.where((e) => e.isActive).length}',
+                       Icons.event,
+                       AppTheme.primaryBlue,
+                     ),
+                   ),
+                   const SizedBox(width: 16),
+                   Expanded(
+                     child: _buildStatCard(
+                       context,
+                       'Total Events',
+                       '${events.length}',
+                       Icons.calendar_today,
+                       AppTheme.successGreen,
+                     ),
+                   ),
+                 ],
+               ),
 
-              const SizedBox(height: 16),
+               const SizedBox(height: 16),
 
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      'Pending Sync',
-                      '5',
-                      Icons.sync,
-                      AppTheme.warningOrange,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      'Total Attendees',
-                      '1,234',
-                      Icons.people,
-                      AppTheme.secondaryTeal,
-                    ),
-                  ),
-                ],
-              ),
+               Row(
+                 children: [
+                   Expanded(
+                     child: _buildStatCard(
+                       context,
+                       'Accepted',
+                       '${events.where((e) => e.isAccepted).length}',
+                       Icons.check_circle,
+                       AppTheme.successGreen,
+                     ),
+                   ),
+                   const SizedBox(width: 16),
+                   Expanded(
+                     child: _buildStatCard(
+                       context,
+                       'Pending',
+                       '${events.where((e) => e.isPending).length}',
+                       Icons.hourglass_empty,
+                       AppTheme.warningOrange,
+                     ),
+                   ),
+                 ],
+               ),
 
               const SizedBox(height: 32),
 
@@ -316,10 +362,43 @@ class DashboardPage extends StatelessWidget {
                 ),
               ),
 
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
+                             const SizedBox(height: 32),
+               
+               // My Events Section
+               if (events.isNotEmpty) ...[
+                 Text(
+                   'My Events',
+                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                         color: Theme.of(context).colorScheme.onBackground,
+                         fontWeight: FontWeight.bold,
+                       ),
+                 ),
+                 
+                 const SizedBox(height: 16),
+                 
+                 ...events.take(3).map((event) => _buildEventCard(context, event)).toList(),
+                 
+                 if (events.length > 3) ...[
+                   const SizedBox(height: 16),
+                   Center(
+                     child: TextButton(
+                       onPressed: () {
+                         // TODO: Navigate to full events list
+                       },
+                       child: Text('View All ${events.length} Events'),
+                     ),
+                   ),
+                 ],
+               ],
+
+               const SizedBox(height: 24),
+             ],
+           ),
+         ),
+       ),
+     ),
+            );
+        },
       ),
     );
   }
@@ -455,12 +534,177 @@ class DashboardPage extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class ScannerPage extends StatelessWidget {
+             ),
+     );
+   }
+   
+   Widget _buildEventCard(BuildContext context, dynamic event) {
+     return Container(
+       margin: const EdgeInsets.only(bottom: 12),
+       child: Card(
+         child: InkWell(
+           onTap: () {
+             // TODO: Navigate to event details or scanner
+             Navigator.of(context).pushNamed('/scanner');
+           },
+           borderRadius: BorderRadius.circular(12),
+           child: Padding(
+             padding: const EdgeInsets.all(16),
+             child: Row(
+               children: [
+                 Container(
+                   width: 48,
+                   height: 48,
+                   decoration: BoxDecoration(
+                     color: _getEventStatusColor(event).withOpacity(0.1),
+                     borderRadius: BorderRadius.circular(8),
+                   ),
+                   child: Icon(
+                     _getEventIcon(event),
+                     color: _getEventStatusColor(event),
+                     size: 24,
+                   ),
+                 ),
+                 
+                 const SizedBox(width: 16),
+                 
+                 Expanded(
+                   child: Column(
+                     crossAxisAlignment: CrossAxisAlignment.start,
+                     children: [
+                       Text(
+                         event.name,
+                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                               fontWeight: FontWeight.w600,
+                             ),
+                         maxLines: 1,
+                         overflow: TextOverflow.ellipsis,
+                       ),
+                       
+                       const SizedBox(height: 4),
+                       
+                       Row(
+                         children: [
+                           Icon(
+                             Icons.location_on,
+                             size: 14,
+                             color: Theme.of(context).colorScheme.onSurfaceVariant,
+                           ),
+                           const SizedBox(width: 4),
+                           Expanded(
+                             child: Text(
+                               event.location,
+                               style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                     color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                   ),
+                               maxLines: 1,
+                               overflow: TextOverflow.ellipsis,
+                             ),
+                           ),
+                         ],
+                       ),
+                       
+                       const SizedBox(height: 4),
+                       
+                       Row(
+                         children: [
+                           Icon(
+                             Icons.schedule,
+                             size: 14,
+                             color: Theme.of(context).colorScheme.onSurfaceVariant,
+                           ),
+                           const SizedBox(width: 4),
+                           Text(
+                             _formatDate(event.date),
+                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                   color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                 ),
+                           ),
+                         ],
+                       ),
+                     ],
+                   ),
+                 ),
+                 
+                 Column(
+                   children: [
+                     Container(
+                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                       decoration: BoxDecoration(
+                         color: _getEventStatusColor(event).withOpacity(0.1),
+                         borderRadius: BorderRadius.circular(12),
+                       ),
+                       child: Text(
+                         _getEventStatusText(event),
+                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                               color: _getEventStatusColor(event),
+                               fontWeight: FontWeight.w600,
+                             ),
+                       ),
+                     ),
+                     
+                     const SizedBox(height: 8),
+                     
+                     Icon(
+                       Icons.arrow_forward_ios,
+                       size: 16,
+                       color: Theme.of(context).colorScheme.onSurfaceVariant,
+                     ),
+                   ],
+                 ),
+               ],
+             ),
+           ),
+         ),
+       ),
+     );
+   }
+   
+   Color _getEventStatusColor(dynamic event) {
+     if (event.isAccepted) {
+       return AppTheme.successGreen;
+     } else if (event.isPending) {
+       return AppTheme.warningOrange;
+     } else {
+       return AppTheme.errorRed;
+     }
+   }
+   
+   IconData _getEventIcon(dynamic event) {
+     if (event.isActive) {
+       return Icons.event_available;
+     } else {
+       return Icons.event;
+     }
+   }
+   
+   String _getEventStatusText(dynamic event) {
+     if (event.isAccepted) {
+       return 'Accepted';
+     } else if (event.isPending) {
+       return 'Pending';
+     } else {
+       return 'Rejected';
+     }
+   }
+   
+   String _formatDate(DateTime date) {
+     final now = DateTime.now();
+     final difference = date.difference(now).inDays;
+     
+     if (difference == 0) {
+       return 'Today';
+     } else if (difference == 1) {
+       return 'Tomorrow';
+     } else if (difference > 0) {
+       return '${difference} days';
+     } else {
+       return 'Past event';
+     }
+   }
+ }
+ 
+ class ScannerPage extends StatelessWidget {
   const ScannerPage({super.key});
 
   @override

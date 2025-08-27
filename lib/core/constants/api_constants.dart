@@ -2,10 +2,10 @@ class ApiConstants {
   // Base URL - Update this with your backend URL
   static const String baseUrl = 'http://localhost:8000/api';
   
-  // Auth endpoints
-  static const String login = '/auth/login';
-  static const String logout = '/auth/logout';
-  static const String me = '/auth/me';
+  // Auth endpoints (matching Laravel routes exactly)
+  static const String login = '/login';
+  static const String logout = '/logout';  
+  static const String me = '/me';
   
   // Events endpoints
   static const String usherEvents = '/usher/events';

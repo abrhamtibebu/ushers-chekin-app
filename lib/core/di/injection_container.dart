@@ -15,6 +15,13 @@ import 'package:usher_checkin_app/features/auth/domain/usecases/get_current_user
 import 'package:usher_checkin_app/features/auth/domain/usecases/login_usecase.dart';
 import 'package:usher_checkin_app/features/auth/domain/usecases/logout_usecase.dart';
 import 'package:usher_checkin_app/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:usher_checkin_app/features/events/data/datasources/events_local_data_source.dart';
+import 'package:usher_checkin_app/features/events/data/datasources/events_remote_data_source.dart';
+import 'package:usher_checkin_app/features/events/data/repositories/events_repository_impl.dart';
+import 'package:usher_checkin_app/features/events/domain/repositories/events_repository.dart';
+import 'package:usher_checkin_app/features/events/domain/usecases/get_usher_events_usecase.dart';
+import 'package:usher_checkin_app/features/events/domain/usecases/get_event_attendees_usecase.dart';
+import 'package:usher_checkin_app/features/events/presentation/bloc/events_bloc.dart';
 
 final getIt = GetIt.instance;
 
@@ -60,5 +67,30 @@ Future<void> configureDependencies() async {
         checkAuthStatusUseCase: getIt(),
       ));
 
-  // TODO: Add Events, Check-in, and Scanner features when implemented
+  // Events Feature
+  getIt.registerLazySingleton<EventsRemoteDataSource>(
+    () => EventsRemoteDataSourceImpl(getIt(), getIt()),
+  );
+  getIt.registerLazySingleton<EventsLocalDataSource>(
+    () => EventsLocalDataSourceImpl(getIt()),
+  );
+  getIt.registerLazySingleton<EventsRepository>(
+    () => EventsRepositoryImpl(
+      remoteDataSource: getIt(),
+      localDataSource: getIt(),
+      networkInfo: getIt(),
+    ),
+  );
+  getIt.registerLazySingleton<GetUsherEventsUseCase>(
+    () => GetUsherEventsUseCase(getIt()),
+  );
+  getIt.registerLazySingleton<GetEventAttendeesUseCase>(
+    () => GetEventAttendeesUseCase(getIt()),
+  );
+  getIt.registerFactory<EventsBloc>(() => EventsBloc(
+        getUsherEventsUseCase: getIt(),
+        getEventAttendeesUseCase: getIt(),
+      ));
+
+  // TODO: Add Check-in and Scanner features when implemented
 }
